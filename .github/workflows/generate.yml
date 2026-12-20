@@ -1,5 +1,5 @@
 
-name: Roblox AI Story Generator
+name: Roblox AI Video Factory
 
 on:
   workflow_dispatch:
@@ -12,27 +12,37 @@ permissions:
 jobs:
   generate:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      - name: Get project
+      - name: Checkout project
         uses: actions/checkout@v4
 
-      - name: Install Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          pip install -r requirements.txt
 
       - name: Generate story
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python story.py
 
-      - name: Save generated story
+      - name: Render video
+        run: python render.py
+
+      - name: Upload finished video
         uses: actions/upload-artifact@v4
         with:
-          name: roblox-story
-          path: output/story.json
-          
+          name: roblox-ai-short
+          path: |
+            output/roblox_short.mp4
+            output/story.json
+          if-no-files-found: error
+          retention-days: 7
