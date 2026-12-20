@@ -2,3 +2,5 @@ google-genai
 requests
 Pillow
 numpy
+edge-tts
+moviepy==2.2.1
