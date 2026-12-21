@@ -1,6 +1,7 @@
 
 import os
 import json
+import time
 from google import genai
 
 API_KEY = os.environ.get("GEMINI_API_KEY")
@@ -12,6 +13,7 @@ client = genai.Client(api_key=API_KEY)
 
 
 def generate_story():
+
     prompt = """
 Create one original Roblox-style YouTube Shorts story.
 
@@ -39,27 +41,59 @@ Return valid JSON only, using this structure:
 }
 """
 
-    response = client.models.generate_content(
-        model="gemini-3.8-flash",
-        contents=prompt
-    )
+    for attempt in range(5):
+        try:
+            print(f"Generating story: attempt {attempt + 1}/5")
 
-    result = response.text.strip()
-    result = result.replace("```json", "").replace("```", "")
+            response = client.models.generate_content(
+                model="gemini-3.8-flash",
+                contents=prompt
+            )
 
-    story = json.loads(result)
+            result = response.text.strip()
+            result = result.replace("```json", "").replace("```", "")
 
-    os.makedirs("output", exist_ok=True)
+            story = json.loads(result)
 
-    with open("output/story.json", "w", encoding="utf-8") as f:
-        json.dump(story, f, indent=2, ensure_ascii=False)
+            if "scenes" not in story or not story["scenes"]:
+                raise ValueError("Story has no scenes")
 
-    print("Story created successfully!")
-    print(story["title"])
+            os.makedirs("output", exist_ok=True)
 
-    return story
+            with open(
+                "output/story.json",
+                "w",
+                encoding="utf-8"
+            ) as f:
+                json.dump(
+                    story,
+                    f,
+                    indent=2,
+                    ensure_ascii=False
+                )
+
+            print("Story created successfully!")
+            print(story["title"])
+
+            return story
+
+        except Exception as error:
+            print(f"Attempt {attempt + 1} failed: {error}")
+
+            message = str(error).lower()
+            retryable = any(code in message for code in [
+                "503", "429", "500", "502", "504",
+                "unavailable", "overloaded",
+                "deadline", "timeout"
+            ])
+
+            if not retryable or attempt == 4:
+                raise
+
+            wait_time = 10 * (2 ** attempt)
+            print(f"Retrying in {wait_time} seconds...")
+            time.sleep(wait_time)
 
 
 if __name__ == "__main__":
     generate_story()
-    
