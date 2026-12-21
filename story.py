@@ -11,11 +11,13 @@ if not API_KEY:
 
 client = genai.Client(api_key=API_KEY)
 
+MODELS = [
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite"
+]
 
-def generate_story():
-
-    prompt = """
-Create one original Roblox-style YouTube Shorts story.
+PROMPT = """
+Create an original Roblox YouTube Shorts story.
 
 Requirements:
 - English language.
@@ -25,74 +27,105 @@ Requirements:
 - Strong hook in the first 2 seconds.
 - Include dialogue between characters.
 - End with an unexpected twist.
-- Divide the story into 6 scenes.
+- Exactly 6 scenes.
 
-Return valid JSON only, using this structure:
+Return valid JSON only in this format:
+
 {
-  "title": "Short title",
+  "title": "Story title",
   "description": "Video description",
   "scenes": [
     {
       "scene": 1,
-      "visual": "What happens visually",
-      "dialogue": "What the character says"
+      "visual": "Describe the visual action",
+      "dialogue": "Character dialogue"
     }
   ]
 }
 """
 
-    for attempt in range(5):
-        try:
-            print(f"Generating story: attempt {attempt + 1}/5")
 
-            response = client.models.generate_content(
-                model="gemini-3.8-flash",
-                contents=prompt
-            )
+def generate_story():
 
-            result = response.text.strip()
-            result = result.replace("```json", "").replace("```", "")
+    for model in MODELS:
 
-            story = json.loads(result)
+        print(f"Trying model: {model}")
 
-            if "scenes" not in story or not story["scenes"]:
-                raise ValueError("Story has no scenes")
+        for attempt in range(3):
 
-            os.makedirs("output", exist_ok=True)
+            try:
+                print(f"Attempt {attempt + 1}/3")
 
-            with open(
-                "output/story.json",
-                "w",
-                encoding="utf-8"
-            ) as f:
-                json.dump(
-                    story,
-                    f,
-                    indent=2,
-                    ensure_ascii=False
+                response = client.models.generate_content(
+                    model=model,
+                    contents=PROMPT
                 )
 
-            print("Story created successfully!")
-            print(story["title"])
+                result = response.text.strip()
 
-            return story
+                if result.startswith("```"):
+                    result = result.replace("```json", "")
+                    result = result.replace("```", "").strip()
 
-        except Exception as error:
-            print(f"Attempt {attempt + 1} failed: {error}")
+                story = json.loads(result)
 
-            message = str(error).lower()
-            retryable = any(code in message for code in [
-                "503", "429", "500", "502", "504",
-                "unavailable", "overloaded",
-                "deadline", "timeout"
-            ])
+                if not isinstance(story.get("scenes"), list):
+                    raise ValueError("Invalid scenes format")
 
-            if not retryable or attempt == 4:
+                if len(story["scenes"]) != 6:
+                    raise ValueError("Expected exactly 6 scenes")
+
+                os.makedirs("output", exist_ok=True)
+
+                with open(
+                    "output/story.json",
+                    "w",
+                    encoding="utf-8"
+                ) as file:
+                    json.dump(
+                        story,
+                        file,
+                        indent=2,
+                        ensure_ascii=False
+                    )
+
+                print("SUCCESS: Story generated!")
+                print("Title:", story.get("title"))
+
+                return story
+
+            except Exception as error:
+
+                message = str(error).lower()
+
+                print("Generation error:", error)
+
+                retryable = any(code in message for code in [
+                    "503", "429", "500", "502", "504",
+                    "unavailable", "overloaded",
+                    "timeout", "deadline"
+                ])
+
+                model_error = any(code in message for code in [
+                    "404", "not found",
+                    "not supported", "unknown model"
+                ])
+
+                if retryable and attempt < 2:
+                    wait = 10 * (attempt + 1)
+                    print(f"Waiting {wait} seconds...")
+                    time.sleep(wait)
+                    continue
+
+                if model_error:
+                    print("Trying next model...")
+                    break
+
                 raise
 
-            wait_time = 10 * (2 ** attempt)
-            print(f"Retrying in {wait_time} seconds...")
-            time.sleep(wait_time)
+        print(f"Model {model} failed. Moving on...")
+
+    raise RuntimeError("All Gemini models failed")
 
 
 if __name__ == "__main__":
