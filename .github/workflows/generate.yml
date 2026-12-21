@@ -26,7 +26,7 @@ jobs:
       - name: Install Blender and dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg blender
+          sudo apt-get install -y ffmpeg blender libegl1 libgl1 libxrender1 libxi6 libxkbcommon0 libsm6
           pip install -r requirements.txt
 
       - name: Generate story
